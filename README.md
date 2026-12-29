@@ -2,6 +2,8 @@
 
 **csv-firestore**, a NodeJS script meant to run in a privileged environment, will upload the contents of a CSV file into a Firestore collection. The uploaded data will be accessible to Firebase web clients or via the Firestore REST API, following the project's Firestore Rules definition.
 
+Uploads and overwrite deletions run in sequential batches of up to 500 documents. If a batch fails, the operation stops. Earlier batches remain committed, so check the collection before retrying an append.
+
 For example, a CSV file containing the items:
 
 | server  | region   | element | name    |

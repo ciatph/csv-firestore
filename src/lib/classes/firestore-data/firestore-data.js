@@ -1,4 +1,5 @@
 const FirebaseDB = require('../firebasedb')
+const BATCH_SIZE = 500
 
 /**
  * A wrapper around firebase-admin for bulk delete and write data operations to specified Firestore collections.
@@ -13,43 +14,26 @@ class FirestoreData extends FirebaseDB {
    * @param {String} collectionName - firestore collection name
    */
   async deleteCollection (collectionName) {
-    const collectionRef = this.db.collection(collectionName)
-    const query = collectionRef.offset(0)
-    // const query = collectionRef.orderBy(fieldName)
-
-    return new Promise((resolve) => {
-      this.deleteQueryBatch(query, resolve)
-    })
+    const query = this.db.collection(collectionName).limit(BATCH_SIZE)
+    await this.deleteQueryBatch(query)
   }
 
   /**
-   * Delete a firestore document by batch
+   * Delete matching documents until the query returns no more results.
    * @param query - firestore collection query object
-   * @param resolve - Promise.resolve from a calling function
+   * @param {Function} [resolve] - optional completion callback
    */
   async deleteQueryBatch (query, resolve) {
-    const snapshot = await query.get()
-    const batchSize = snapshot.size
-
-    // No documents left
-    if (batchSize === 0) {
-      resolve()
-      return
+    let snapshot = await query.get()
+    while (snapshot.size > 0) {
+      const batch = this.db.batch()
+      snapshot.docs.forEach((doc) => {
+        batch.delete(doc.ref)
+      })
+      await batch.commit()
+      snapshot = await query.get()
     }
-
-    // Delete documents in a batch
-    const batch = this.db.batch()
-    snapshot.docs.forEach((doc) => {
-      batch.delete(doc.ref)
-    })
-
-    await batch.commit()
-
-    // Recurse on the next process tick, to avoid
-    // exploding the stack.
-    process.nextTick(() => {
-      this.deleteQueryBatch(query, resolve)
-    })
+    resolve?.()
   }
 
   /**
@@ -59,18 +43,18 @@ class FirestoreData extends FirebaseDB {
    * @param {Boolean} overwrite - delete all documents in the collection before uploading data
    */
   async uploadToCollection (collectionName, data, overwrite = true) {
-    const batch = this.db.batch()
-
     if (overwrite) {
       await this.deleteCollection(collectionName)
     }
 
-    data.forEach((item) => {
-      const docRef = this.db.collection(collectionName).doc()
-      batch.set(docRef, item)
-    })
-
-    await batch.commit()
+    const collection = this.db.collection(collectionName)
+    for (let start = 0; start < data.length; start += BATCH_SIZE) {
+      const batch = this.db.batch()
+      data.slice(start, start + BATCH_SIZE).forEach((item) => {
+        batch.set(collection.doc(), item)
+      })
+      await batch.commit()
+    }
   }
 
   /**
