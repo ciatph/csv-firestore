@@ -43,6 +43,7 @@ Will be stored in a Firestore collection `playable_characters`, where each CSV r
 - [Usage](#usage)
   - [Interactive Mode](#interactive-mode)
   - [NPM Package/Class](#npm-package/class)
+  - [Using FirestoreData](#using-firestoredata)
   - [Customizing the CSV Output](#customizing-the-csv-output)
 - [Output](#output)
 
@@ -164,6 +165,31 @@ const main = async () => {
 
 main()
 ```
+
+### Using FirestoreData
+
+If you already have an array of plain objects, use `FirestoreData` to upload it directly. Configure Firebase as described in [Installation](#installation) before running this example in Node.js.
+
+```javascript
+const { FirestoreData } = require('csv-firestore')
+
+const main = async () => {
+  const store = new FirestoreData()
+  const rows = [{ name: 'Mango' }, { name: 'Papaya' }]
+
+  await store.uploadToCollection('sample_fruit', rows, false)
+  console.log(await store.fieldNameExists('sample_fruit', 'name'))
+}
+
+main().catch(err => {
+  console.error(err.message)
+  process.exitCode = 1
+})
+```
+
+- Pass `false` as the third argument to append documents. Each row gets a new document ID, so running the example twice adds duplicates.
+- **Omitting the third argument or passing `true` deletes all existing documents in the collection before uploading**, even when the array is empty. Use `await store.deleteCollection('sample_fruit')` only when you intend to clear the collection.
+- `fieldNameExists(collectionName, fieldName)` returns a promise that resolves to `true` if at least one document has that field.
 
 ### Customizing the CSV Output
 
